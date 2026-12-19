@@ -126,7 +126,7 @@
   <div id="wanted"></div>
 </div>
 <button id="menub" type="button">MENU</button>
-<div id="mini"><div id="minih">MENU</div><button id="snd" type="button">Sound: On</button><button id="hideui" type="button">Hide</button><button id="lofi" type="button">Pixels: Fine</button><button id="glowb" type="button">Glow: On</button><button id="camb" type="button">Cam: Top</button><button id="wvbtn" type="button">Waves: On</button><button id="mpbtn" type="button">Play together</button><button id="vrbtn" type="button">Enter VR</button><button id="vigbtn" type="button">Vignette: On</button><button id="hubb" type="button">Back to all games</button><button id="minix" type="button">Close</button></div>
+<div id="mini"><div id="minih">MENU</div><button id="snd" type="button">Sound: On</button><button id="hideui" type="button">Hide</button><button id="lofi" type="button">Pixels: Fine</button><button id="glowb" type="button">Glow: On</button><button id="camb" type="button">Cam: Top</button><button id="wvbtn" type="button">Waves: On</button><button id="warbtn" type="button">War: On</button><button id="mpbtn" type="button">Play together</button><button id="vrbtn" type="button">Enter VR</button><button id="vigbtn" type="button">Vignette: On</button><button id="hubb" type="button">Back to all games</button><button id="minix" type="button">Close</button></div>
 <div id="money"><span id="bill">$</span><span id="cashbig">$0</span></div>
 <div id="rate"></div>
 <div id="map" class="panel"><canvas id="mapc" width="464" height="464" role="button" aria-label="City map. Tap to enlarge"></canvas></div>
@@ -311,6 +311,7 @@ function Game(seed, diff) {
   this.mobs.push(this.spawnMob({ kind: 'bear', otter: true, name: 'Julia Otter', df: new Int16Array(SIZE * SIZE) }));
   for (i = 0; i < 16; i++) this.peds.push(this.spawnPed({ kind: 'ped', look: i }));
   this.mobs[0].boss = true; this.mobs[0].name = 'El Jefe'; this.mobs[0].hp = 14; this.gemmaT = 0;
+  this.soldiers = []; this.wtanks = []; this.war = { cap: 10, kills: [0, 0], df: [new Int16Array(SIZE * SIZE), new Int16Array(SIZE * SIZE)], dfT: 0, dfK: 0, shots: [], told: false };
   this.wave = { n: 0, next: 90, on: false, left: 0, total: 0, killed: 0, spawned: 0 }; this.perks = {}; this.giant = { on: false, x: 0, z: 0, tx: 0, tz: 0, t: 0, step: 0, hx: 1, hz: 0 }; this.tall = { on: false, x: 0, z: 0, t: 0, next: 120 + this.rnd() * 80 }; this.cars = []; this.drive = null; this.inn = null; this.ufo = { on: false, x: 0, z: 0, t: 0, next: 45 + this.rnd() * 30, fx: 0, fz: 0, tx: 0, tz: 0 }; this.p.fly = 0;
   for (i = 0; i < 12; i++) this.cars.push({ look: i, ai: true, horiz: i % 2 === 0, lane: Math.floor(this.rnd() * 9), dir: this.rnd() < 0.5 ? 1 : -1, t: -40 + this.rnd() * (SIZE + 80), sp: 6 + this.rnd() * 3, x: 0, z: 0, dx: 0, dz: 1, v: 0, hx: 0, hz: 1, off: false });
   for (i = 0; i < 6; i++) { var pk, pz, pn = 0; do { pk = 1 + Math.floor(this.rnd() * 7); pz = 10 + Math.floor(this.rnd() * (SIZE - 20)); } while (this.carBlocked(pk * PITCH + 0.62, pz + 0.5, 0, 1) && pn++ < 200); this.cars.push({ look: 12 + i, ai: false, horiz: false, lane: pk, dir: 1, t: 0, sp: 0, x: pk * PITCH + 0.62, z: pz + 0.5, dx: 0, dz: 1, v: 0, hx: 0, hz: 1, off: false }); }   // parked at the curb, clear of trees and posts
@@ -522,6 +523,42 @@ Game.prototype.updateGuards = function (dt) {
     }
   }
 };
+// The war: a red army and a blue army fight each other across the city. They mostly ignore you, but they shoot back if you shoot them.
+Game.prototype.warBase = function (side) { var s, t = 0; do { s = this.roadSpot(); } while (t++ < 90 && (side ? !(s.x > SIZE * 0.62 && s.z > SIZE * 0.6 && s.z < SIZE - 10) : !(s.x < SIZE * 0.38 && s.z < SIZE * 0.4))); return s; };
+Game.prototype.warSpawn = function (u) { var s = this.warBase(u.side); u.x = s.x + 0.5; u.z = s.z + 0.5; u.dead = 0; u.hp = u.kind === 'wtank' ? 8 : 2; u.cd = 0.6 + this.rnd() * 2; u.angry = 0; u.moving = false; if (u.dx === undefined) { u.dx = u.side ? -1 : 1; u.dz = 0; } return u; };
+Game.prototype.warShot = function (x0, z0, x1, z1, k) { this.ev(k === 2 ? 'wshell' : 'wshot', { x0: x0, z0: z0, x1: x1, z1: z1, side: k }); if (this.friends && this.friends.length && this.war.shots.length < 14) this.war.shots.push([Math.round(x0 * 10) / 10, Math.round(z0 * 10) / 10, Math.round(x1 * 10) / 10, Math.round(z1 * 10) / 10, k]); };
+Game.prototype.warKill = function (u, by) { var wr = this.war; u.dead = u.kind === 'wtank' ? 18 : 7; wr.kills[by]++; this.ev('boom', { x: u.x, z: u.z, kind: u.kind, side: u.side, look: 0, otter: false, quiet: true }); if (u.kind === 'wtank') this.ev('explode', { x: u.x, z: u.z, r: 2.6 }); if (wr.kills[by] >= 40) { this.ev('warwin', { side: by }); wr.kills[0] = wr.kills[1] = 0; } };
+Game.prototype.warAnger = function (u) { for (var i = 0; i < this.soldiers.length; i++) { var q = this.soldiers[i]; if (q.side === u.side && q.dead <= 0 && Math.abs(q.x - u.x) + Math.abs(q.z - u.z) < 10) q.angry = 7; } };
+Game.prototype.warTick = function (dt) {
+  var wr = this.war, w = this.w, p = this.p, i, j, u, S = this.soldiers, T = this.wtanks; if (wr.net) return;
+  if (wr.off) { if (S.length || T.length) { this.soldiers = []; this.wtanks = []; } return; }
+  var cap = Math.max(2, wr.cap | 0); while (S.length < cap * 2) S.push(this.warSpawn({ kind: 'soldier', side: S.length % 2 })); if (S.length > cap * 2) S.length = cap * 2;
+  while (T.length < 2) T.push(this.warSpawn({ kind: 'wtank', side: T.length % 2 })); if (!wr.told) { wr.told = true; this.ev('warstart'); }
+  var U = S.concat(T); wr.dfT -= dt; if (wr.dfT <= 0) { wr.dfT = 0.7; var k = wr.dfK = 1 - wr.dfK, tg = null, tb = 1e9; for (i = 0; i < U.length; i++) if (U[i].side !== k && U[i].dead <= 0) { var sc = (i * 7 + Math.floor(this.time / 6)) % 5; if (sc < tb) { tb = sc; tg = U[i]; } } if (!tg) tg = this.warBase(1 - k); w.bfs(wr.df[k], Math.max(1, Math.min(SIZE - 2, Math.floor(tg.x))), Math.max(1, Math.min(SIZE - 2, Math.floor(tg.z)))); }
+  for (i = 0; i < U.length; i++) {
+    u = U[i]; if (u.dead > 0) { u.dead -= dt; if (u.dead <= 0) this.warSpawn(u); continue; }
+    var tank = u.kind === 'wtank', e = null, d = 1e9; for (j = 0; j < U.length; j++) { var q = U[j]; if (q.side === u.side || q.dead > 0) continue; var dd = Math.hypot(q.x - u.x, q.z - u.z); if (dd < d) { d = dd; e = q; } }
+    u.cd -= dt; if (u.fireT > 0) u.fireT -= dt; var range = tank ? 20 : 12, held = false;
+    if (e && d < range) {
+      if (u.cd <= 0) {
+        if (w.los(u.x, u.z, e.x, e.z)) { held = true; u.dx = (e.x - u.x) / (d || 1); u.dz = (e.z - u.z) / (d || 1); u.fireT = 0.3;
+          if (tank) { u.cd = 3 + this.rnd() * 1.4; this.warShot(u.x, u.z, e.x, e.z, 2); this.ev('explode', { x: e.x, z: e.z, r: 2.4 }); for (j = 0; j < U.length; j++) { var b = U[j]; if (b.side !== u.side && b.dead <= 0 && Math.hypot(b.x - e.x, b.z - e.z) < 3.2) { b.hp -= b === e ? 3 : 2; if (b.hp <= 0) this.warKill(b, u.side); } }
+            if (this.state === 'play' && !this.calm && !p.onRoof && !p.inside && Math.hypot(p.x - e.x, p.z - e.z) < 3.2 && !(this.grace > 0)) { this.hp -= 8; this.hurtT = 2; this.lastBite = 'soldier'; this.ev('hurt'); } }
+          else { u.cd = 0.7 + this.rnd() * 0.9; this.warShot(u.x, u.z, e.x, e.z, u.side); if (this.rnd() < 0.3) { e.hp -= 1; if (e.hp <= 0) this.warKill(e, u.side); } }
+        } else u.cd = 0.25;
+      } else if (d < (tank ? 9 : 6) || u.fireT > 0) held = true;
+    } else if (!tank && u.cd <= 0) {       /* nobody to fight: a zombie that wanders too close gets shot */
+      for (j = 0; j < this.mobs.length; j++) { var zb = this.mobs[j]; if (zb.dead > 0 || zb.kind !== 'zombie' || zb.boss || zb.beach) continue; var zd = Math.hypot(zb.x - u.x, zb.z - u.z); if (zd < 6 && w.los(u.x, u.z, zb.x, zb.z)) { u.cd = 1 + this.rnd(); u.fireT = 0.3; u.dx = (zb.x - u.x) / (zd || 1); u.dz = (zb.z - u.z) / (zd || 1); this.warShot(u.x, u.z, zb.x, zb.z, u.side); if (this.rnd() < 0.4) { zb.hp = (zb.hp || 2) - 1; if (zb.hp <= 0) { zb.dead = 12; this.ev('boom', { x: zb.x, z: zb.z, kind: 'zombie', look: zb.look || 0, otter: false, quiet: true }); } } held = true; break; } }
+    }
+    if (!held) { var ox = u.x, oz = u.z; this.steer(u, wr.df[u.side], tank ? 1.7 : 2.6, dt); var mx = u.x - ox, mz = u.z - oz, ml = Math.sqrt(mx * mx + mz * mz); u.moving = ml > 0.002; if (u.moving) { var tr = Math.min(1, dt * (tank ? 3 : 10)); u.dx += (mx / ml - u.dx) * tr; u.dz += (mz / ml - u.dz) * tr; } } else u.moving = false;
+  }
+};
+Game.prototype.warPlayer = function (dt) {       /* what the armies do about you: almost nothing, unless you start it */
+  var p = this.p, S = this.soldiers, i, u; if (this.calm || p.inside || p.hidden || this.moon) return;
+  for (i = 0; i < S.length; i++) { u = S[i]; if (u.dead > 0) continue; var d = Math.hypot(u.x - p.x, u.z - p.z);
+    if (u.angry > 0) { u.angry -= dt; u.pcd = (u.pcd || 0) - dt; if (d < 16 && u.pcd <= 0) { u.pcd = 0.9 + this.rnd() * 0.7; if (this.w.los(u.x, u.z, p.x, p.z) || p.onRoof) { u.fireT = 0.3; this.ev('wshot', { x0: u.x, z0: u.z, x1: p.x, z1: p.z, side: u.side }); if (this.rnd() < 0.4 && !(this.grace > 0)) { this.hp -= 6; this.hurtT = 3; this.lastBite = 'soldier'; this.ev('hurt'); } } } }
+    else if (d < 4 && this.rnd() < dt * 0.05) u.angry = 1.6; }
+};
 Game.prototype.waveTick = function (dt) {
   var wv = this.wave; if (!wv.net && (!this.moon || (this.friends && this.friends.length))) {       /* zombie waves: a crowd arrives, clear them all to unlock something, then a bigger one comes */
     if (wv.off) { if (wv.on) { this.mobs = this.mobs.filter(function (m) { return !m.wave; }); wv.on = false; wv.n = Math.max(0, wv.n - 1); wv.left = 0; } wv.next = Math.max(wv.next, 15); }
@@ -550,7 +587,7 @@ Game.prototype.netWorld = function (dt) {
     if (u < 9) { e.x = b.x0 + 0.5 + u; e.z = b.z0 + 0.5; } else if (u < 18) { e.x = b.x0 + 9.5; e.z = b.z0 + 0.5 + u - 9; } else if (u < 27) { e.x = b.x0 + 9.5 - (u - 18); e.z = b.z0 + 9.5; } else { e.x = b.x0 + 0.5; e.z = b.z0 + 9.5 - (u - 27); }
     e.dx = e.x - ox; e.dz = e.z - oz;
   }
-  this.waveTick(dt);
+  this.waveTick(dt); this.warTick(dt);
 };
 Game.prototype.update = function (dt) {
   var p = this.p, w = this.w, i, s, st = this.state;
@@ -671,7 +708,7 @@ Game.prototype.update = function (dt) {
     if (this.calm || tl.t > 40) { tl.on = false; tl.next = 150 + this.rnd() * 120; this.ev('tallgone'); }
     else if (tdd < 1.4 && this.grace <= 0 && !p.inside) { var tlost = Math.floor(this.cash / 4), thd = w.home.door; this.cash -= tlost; tl.on = false; tl.next = 170 + this.rnd() * 120; if (this.drive) { this.drive.v = 0; this.drive = null; } this.clearWanted(); p.x = thd.x; p.z = thd.z + 1.2; this.grace = 3; this.ev('tallgot', { lost: tlost }); }
   }
-  this.waveTick(dt);
+  this.waveTick(dt); this.warTick(dt); this.warPlayer(dt);
   var uf = this.ufo;
   if (uf.net) { if (uf.on && uf.mine && !this.calm && Math.hypot(p.x - uf.x, p.z - uf.z) < 1.6) { if (this.drive) { this.drive.v = 0; this.drive = null; } var best = null, bd = -1, cs = [[Math.max(30, Math.min(SIZE - 30, p.x)), SIZE + 6]]; /* the saucer always sets you down on the beach */ cs.forEach(function (c) { var d2 = Math.abs(c[0] - p.x) + Math.abs(c[1] - p.z); if (d2 > bd) { bd = d2; best = c; } });
       uf.fx = p.x; uf.fz = p.z; uf.tx = best[0] + 0.5; uf.tz = best[1] + 0.5; uf.t = 0; this.state = 'ufo'; this.wanted = 0; for (i = 0; i < this.cops.length; i++) this.cops[i].chase = false; this.ev('abduct'); return; } }       /* joined a friend: their saucer, and it only takes you if it is after you */
@@ -759,6 +796,7 @@ Game.prototype.targets = function () {
   var a = [], i;
   for (i = 0; i < this.mobs.length; i++) if (this.mobs[i].dead <= 0 && !this.mobs[i].aboard) a.push(this.mobs[i]);
   for (i = 0; i < this.peds.length; i++) if (this.peds[i].dead <= 0 && !this.peds[i].aboard) a.push(this.peds[i]);
+  for (i = 0; i < this.soldiers.length; i++) if (this.soldiers[i].dead <= 0) a.push(this.soldiers[i]); for (i = 0; i < this.wtanks.length; i++) if (this.wtanks[i].dead <= 0) a.push(this.wtanks[i]);
   if (this.mode !== 'cop') for (i = 0; i < this.cops.length; i++) a.push(this.cops[i]);
   if (this.robber && this.robber.phase === 'flee') a.push(this.robber);
   for (i = 0; i < this.guards.length; i++) a.push(this.guards[i]);
@@ -785,7 +823,8 @@ Game.prototype.kill = function (e) {
     e.hp = 2; var first = !(this.danceT > 0); this.danceT = 120; this.clearWanted(); this.bodies = 0;
     if (first) { var row = 0; for (i = 0; i < this.cops.length; i++) { var c = this.cops[i]; if (c.beach || c.aboard) continue; if (c !== e && Math.abs(c.x - e.x) + Math.abs(c.z - e.z) < 45) { var fx = e.x + ((row % 4) - 1.5) * 1.5, fz = e.z + (Math.floor(row / 4) + 1) * 1.6; if (!this.hit(fx, fz)) { c.x = fx; c.z = fz; } row++; } c.dx = 0; c.dz = 1; c.chase = false; } this.ev('dance', { x: e.x, z: e.z }); }
     return;
-  } this.ev('boom', { x: e.x, z: e.z, kind: k, look: e.look || 0, otter: !!e.otter }); this.kills++;
+  } this.ev('boom', { x: e.x, z: e.z, kind: k, side: e.side, look: e.look || 0, otter: !!e.otter }); this.kills++;
+  if (k === 'soldier') { e.dead = 7; this.cash += 25; return; } if (k === 'wtank') { e.dead = 18; this.cash += 250; this.ev('explode', { x: e.x, z: e.z, r: 2.6 }); return; }
   if (e.boss) { e.dead = 600; this.cash += 1500; this.ev('gemmadown'); }      // the big ones stay gone for two days
   else if (k === 'zombie' || k === 'bear') { e.dead = k === 'bear' ? 600 : 12; this.cash += k === 'bear' ? 300 : (this.perks.bounty ? 100 : 50); }
   else if (k === 'ped') { e.dead = 15; this.bodies = (this.bodies || 0) + 1; if (this.bodies >= 3) this.crime(Math.min(3, Math.floor(this.bodies) - 1)); else this.ev('toast', { m: this.bodies >= 2 ? 'One more and the cops come' : 'Somebody saw that' }); }
@@ -793,7 +832,7 @@ Game.prototype.kill = function (e) {
   else if (k === 'guard') { i = this.guards.indexOf(e); if (i >= 0) this.guards.splice(i, 1); if (!this.heistAlarm) { this.heistAlarm = true; this.pdfT = 0; this.ev('spotted'); } }
   else if (k === 'robber') { this.robber = null; this.catches++; this.cash += 2000; this.state = 'offer'; this.ev('caught'); }
 };
-Game.prototype.hurt = function (e, dmg) { e.hp = (e.hp || 1) - dmg; if (e.hp <= 0) this.kill(e); else this.ev('hit', { x: e.x, z: e.z }); };
+Game.prototype.hurt = function (e, dmg) { if (e.kind === 'soldier' || e.kind === 'wtank') { this.warAnger(e); if (e.kind === 'wtank') dmg = Math.min(dmg, 4); } e.hp = (e.hp || 1) - dmg; if (e.hp <= 0) this.kill(e); else this.ev('hit', { x: e.x, z: e.z }); };
 Game.prototype.explode = function (x, z, r, power) {
   var T = this.targets(), p = this.p, w = this.w, i;
   this.ev('explode', { x: x, z: z, r: r });
@@ -1218,7 +1257,7 @@ Game.prototype.updateMoon = function (dt) {
     R.blk.count = n; R.blk.instanceMatrix.needsUpdate = true; if (R.blk.instanceColor) R.blk.instanceColor.needsUpdate = true; R.blkGlow.count = gn; R.blkGlow.instanceMatrix.needsUpdate = true; R.glowG.setDrawRange(0, gn); R.glowG.attributes.position.needsUpdate = true;
     if (save && !(MP.peer && !MP.host)) try { localStorage.setItem('breadrun-blocks', JSON.stringify(G.blocks)); } catch (e) {}
   }
-  var tallK = 0, tallBeat = 0, tipAt = -9, vrShadow = false, carS = 0, carT = 0, plIn = false, danceBeat = 0, bT = { place: null, hit: null }, palEl = document.createElement('div'), palWas = -2;
+  var tallK = 0, tallBeat = 0, warSnd = 0, tipAt = -9, vrShadow = false, carS = 0, carT = 0, plIn = false, danceBeat = 0, bT = { place: null, hit: null }, palEl = document.createElement('div'), palWas = -2;
   palEl.style.cssText = 'position:fixed;left:50%;bottom:8px;transform:translateX(-50%);display:none;gap:6px;padding:6px 8px;background:rgba(20,4,31,0.8);border-radius:12px;z-index:5;pointer-events:none'; document.body.appendChild(palEl);
   BCOL.forEach(function (c) { var d = document.createElement('div'); d.style.cssText = 'width:26px;height:26px;border-radius:6px;border:3px solid transparent;background:#' + ('00000' + c.toString(16)).slice(-6); palEl.appendChild(d); });
   function palSync(on) {      // the block colours sit along the bottom of the screen while you build
@@ -1394,7 +1433,8 @@ Game.prototype.updateMoon = function (dt) {
     c.position.set(e.x, 0.15, e.z); if (e.dx || e.dz) { var ta = Math.atan2(e.dx, e.dz), da = ta - c.rotation.y; while (da > Math.PI) da -= 6.2832; while (da < -Math.PI) da += 6.2832; c.rotation.y += da * Math.min(1, dt * 8); }
     c.phase += dt * (e.charge > 0 && e.hunt ? 16 : 7); var sw = Math.sin(c.phase) * 0.7; c.legs[0].rotation.x = sw; c.legs[1].rotation.x = sw; c.legs[2].rotation.x = -sw; c.legs[3].rotation.x = -sw; c.body.position.y = 0.9 + Math.abs(Math.cos(c.phase)) * 0.05;
   }
-  var BOOMCOL = { zombie: [0x8fcf6a, 0x5a8a3a, 0x6b7a4a, 0xb02a3a], bear: [0x7a4a2a, 0x5f3a20, 0xd9b48a, 0xb02a3a], cop: [0x24407a, 0x16264d, 0xe8b88a, 0xffd23f], ped: [0xffe14f, 0x35e8ff, 0xff8a5c, 0xe8b88a, 0xb07cff], guard: [0x5a5f6b, 0xffb62e, 0xe8b88a], robber: [0xc0392b, 0x23232b, 0xc98f62] };
+  var ARMY = [0xd8342c, 0x2f6fe0], ARMYD = [0x7a1c18, 0x183a80], ARMYN = ['RED ARMY', 'BLUE ARMY'];
+  var BOOMCOL = { soldier0: [0xd8342c, 0x7a1c18, 0xe8b88a, 0x3a3f4a], soldier1: [0x2f6fe0, 0x183a80, 0xe8b88a, 0x3a3f4a], wtank: [0x4f6b3a, 0x23262e, 0xffb62e, 0x8d94a0], zombie: [0x8fcf6a, 0x5a8a3a, 0x6b7a4a, 0xb02a3a], bear: [0x7a4a2a, 0x5f3a20, 0xd9b48a, 0xb02a3a], cop: [0x24407a, 0x16264d, 0xe8b88a, 0xffd23f], ped: [0xffe14f, 0x35e8ff, 0xff8a5c, 0xe8b88a, 0xb07cff], guard: [0x5a5f6b, 0xffb62e, 0xe8b88a], robber: [0xc0392b, 0x23232b, 0xc98f62] };
   function build(seed, diff) {
     if (world) { scene.remove(world); world.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== winMat) { if (o.material.map && o.material.map !== winTex && o.material.map !== haloTex) o.material.map.dispose(); o.material.dispose(); } }); }
     world = new THREE.Group(); scene.add(world); G = new Game(seed, diff); curSeed = seed; curDiff = diff; MP.buds = {};
@@ -1635,6 +1675,7 @@ Game.prototype.updateMoon = function (dt) {
     R.mobC = G.mobs.map(function (m, i) { var c = m.otter ? makeOtter() : m.kind === 'bear' ? makeBear() : makeChar({ shirt: [0x6b7a4a, 0x7a5a6a, 0x4a6a7a][i % 3], pants: 0x3a3f4c, shoes: 0x2a2a2a, skin: 0x8fcf6a, hair: i % 2 ? 0x2a3a2a : undefined }); world.add(c); return c; });
     // exploding bits, tracers, blasts, projectiles
     R.deb = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), new THREE.MeshLambertMaterial({}), DN); for (i = 0; i < DN; i++) { R.deb.setColorAt(i, tc.setHex(0xffffff)); dummy.scale.setScalar(0); dummy.updateMatrix(); R.deb.setMatrixAt(i, dummy.matrix); dLife[i] = 0; } R.deb.frustumCulled = false; world.add(R.deb);
+    R.wtr = []; R.wtrM = [new THREE.MeshBasicMaterial({ color: 0xff7a6a }), new THREE.MeshBasicMaterial({ color: 0x7ab8ff }), new THREE.MeshBasicMaterial({ color: 0xffd23f })]; for (i = 0; i < 16; i++) { var wt = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 1), R.wtrM[0]); wt.visible = false; wt.life = 0; world.add(wt); R.wtr.push(wt); } R.solC = []; R.wtk = [];
     R.tracers = []; for (i = 0; i < 5; i++) { var tr = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1), new THREE.MeshBasicMaterial({ color: 0xfff2a0 })); tr.visible = false; tr.life = 0; world.add(tr); R.tracers.push(tr); }
     R.ao = aoB.mesh(new THREE.MeshBasicMaterial({ color: 0x0a0612, transparent: true, opacity: 0.26, depthWrite: false })); R.ao.renderOrder = 1; world.add(R.ao);
     R.pud = pudB.mesh(new THREE.MeshPhongMaterial({ color: 0x24365e, specular: 0xcfe2ff, shininess: 160, transparent: true, opacity: 0, depthWrite: false })); R.pud.renderOrder = 2; R.pud.visible = false; world.add(R.pud);
@@ -1828,6 +1869,7 @@ Game.prototype.updateMoon = function (dt) {
   function keyMove() { if (joy.id !== -1 || !G) return; G.input.mx = rawIn.x = (keys.arrowright || keys.d ? 1 : 0) - (keys.arrowleft || keys.a ? 1 : 0); G.input.mz = rawIn.y = (keys.arrowdown || keys.s ? 1 : 0) - (keys.arrowup || keys.w ? 1 : 0); }
   // camera modes for flat screens: from above, behind you, or through your eyes. In the last two the stick turns you and walks you forward.
   var rawIn = { x: 0, y: 0 }, camMode = 0, camYaw = Math.PI, camYawS = Math.PI, altBtn = 0, CAMN = ['Top', 'Follow', 'Behind'];
+  var warOn = true; function warToggle() { warOn = !warOn; $('warbtn').textContent = 'War: ' + (warOn ? 'On' : 'Off'); toast(MP.peer && !MP.host ? 'THE PLAYER WHO STARTED THE GAME CONTROLS THE WAR' : warOn ? 'THE WAR IS ON' : 'CEASEFIRE. THE ARMIES GO HOME', 2.4, warOn ? '#ffd23f' : '#b3b9c7'); }
   var wavesOn = true; function wavesToggle() { wavesOn = !wavesOn; $('wvbtn').textContent = 'Waves: ' + (wavesOn ? 'On' : 'Off'); toast(MP.peer && !MP.host ? 'THE PLAYER WHO STARTED THE GAME CONTROLS THE WAVES' : wavesOn ? 'ZOMBIE WAVES ON' : 'ZOMBIE WAVES OFF', 2.4, wavesOn ? '#ff7a7a' : '#b3b9c7'); }
   function camCycle() { camMode = (camMode + 1) % 3; $('camb').textContent = 'Cam: ' + CAMN[camMode]; if (G) { camYaw = camYawS = Math.atan2(G.p.dx || 0, G.p.dz || -1); G.input.car = null; G.input.mx = rawIn.x; G.input.mz = rawIn.y; } toast(camMode === 0 ? 'CAMERA: FROM ABOVE' : camMode === 1 ? 'CAMERA: FOLLOWS YOU FROM HIGH UP. STICK SIDEWAYS TURNS' : camMode === 2 ? 'CAMERA: BEHIND YOU. STICK SIDEWAYS TURNS' : 'CAMERA: YOUR EYES. STICK SIDEWAYS TURNS', 2.4); }
   function camOn() { return !vr && camMode > 0 && started && G.state !== 'inside' && G.state !== 'launch' && G.state !== 'ufo' && G.state !== 'chute' && !(G.state === 'plane' && G.plane.phase !== 'fly') && (G.state === 'play' || G.state === 'airport' || G.state === 'plane' || G.state === 'dragon' || G.state === 'pilot'); }
@@ -1850,7 +1892,7 @@ Game.prototype.updateMoon = function (dt) {
   $('mpbtn').addEventListener('click', function () { $('mini').classList.remove('open'); }); $('vrbtn').addEventListener('click', function () { $('mini').classList.remove('open'); });
   function goHub() { var go = function () { location.href = '../'; }, xs = renderer.xr.getSession && renderer.xr.getSession(); if (xs) xs.end().then(go, go); else go(); }
   $('hubb').addEventListener('click', goHub); var hubHold = 0, hubMsg = false;
-  $('camb').addEventListener('click', camCycle); $('wvbtn').addEventListener('click', wavesToggle); press($('jumpb'), function () { G.jump(); });
+  $('camb').addEventListener('click', camCycle); $('wvbtn').addEventListener('click', wavesToggle); $('warbtn').addEventListener('click', warToggle); press($('jumpb'), function () { G.jump(); });
   ['upb', 'dnb'].forEach(function (id, k) { var el = $(id); el.addEventListener('pointerdown', function (e) { e.preventDefault(); altBtn = k ? -1 : 1; }); ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { el.addEventListener(n, function () { altBtn = 0; }); }); });
   window.addEventListener('keydown', function (e) {
     var k = e.key.toLowerCase(); if (k === ' ' || k.indexOf('arrow') === 0) e.preventDefault(); if (keys[k]) return; keys[k] = true; keyMove(); if (!G || !started) return;
@@ -1898,16 +1940,18 @@ Game.prototype.updateMoon = function (dt) {
     if (!d || typeof d !== 'object') return;
     if (d.t === 'hello' && !MP.host) { startGame(d.seed, d.diff); (d.dead || []).forEach(mpCollapse); if (d.blocks && typeof d.blocks === 'object') { G.blocks = {}; G.nblocks = 0; for (var bk in d.blocks) { if (G.nblocks >= BMAX) break; G.blocks[bk] = d.blocks[bk] | 0; G.nblocks++; } syncBlocks(false); } $('mp').style.display = 'none'; $('mpbtn').textContent = 'With ' + MP.code; toast('YOU ARE IN THE SAME CITY. FIND YOUR FRIEND', 4, '#5dfc8a'); return; }
     if (d.t === 'w' && !MP.host) { var uf2 = G.ufo, gi2 = G.giant; uf2.net = true; uf2.next = 1e9;
+      var sn = Math.floor((d.s || []).length / 4), kn = Math.floor((d.k || []).length / 4); G.war.net = true; while (G.soldiers.length < sn) G.soldiers.push({ kind: 'soldier', side: G.soldiers.length % 2, x: -50, z: -50, dx: 0, dz: 1, dead: 0, hp: 2, angry: 0 }); if (G.soldiers.length > sn) G.soldiers.length = sn; while (G.wtanks.length < kn) G.wtanks.push({ kind: 'wtank', side: G.wtanks.length % 2, x: -50, z: -50, dx: 0, dz: 1, dead: 0, hp: 8 }); if (G.wtanks.length > kn) G.wtanks.length = kn;
+      (d.ws || []).forEach(function (q) { G.ev(q[4] === 2 ? 'wshell' : 'wshot', { x0: q[0], z0: q[1], x1: q[2], z1: q[3], side: q[4] }); if (q[4] === 2) G.ev('explode', { x: q[2], z: q[3], r: 2.4 }); });
       var hn = Math.floor((d.m || []).length / 4), wv2 = G.wave; wv2.net = true; while (G.mobs.length < hn) G.mobs.push(G.spawnMob({ kind: 'zombie', wave: true, df: new Int16Array(SIZE * SIZE) })); if (hn >= 10 && G.mobs.length > hn) G.mobs.length = hn;
       if (d.wv) { if (d.wv[1] && !wv2.on) G.ev('wave', { n: d.wv[0], count: d.wv[3] }); if (wv2.cleared === undefined || !wv2.net0) { wv2.cleared = d.wv[4] || 0; wv2.net0 = true; } else if ((d.wv[4] || 0) > wv2.cleared) { wv2.cleared = d.wv[4]; var wb = G.waveReward(wv2.n || d.wv[0]); G.ev('waveclear', { n: wv2.n || d.wv[0], bonus: wb.bonus, unlock: wb.unlock }); } wv2.n = d.wv[0]; wv2.on = !!d.wv[1]; wv2.left = d.wv[2]; wv2.total = d.wv[3]; }
       if (d.u && G.state !== 'ufo') { if (!uf2.on) { uf2.on = true; uf2.x = d.u[0]; uf2.z = d.u[1]; uf2.t = 0; G.ev('ufo'); } uf2.hx = d.u[0]; uf2.hz = d.u[1]; uf2.mine = d.u[2] === MP.id; } else if (!d.u && uf2.on && G.state !== 'ufo') { uf2.on = false; G.ev('ufogone'); }
       if (d.g) { if (!gi2.on) { gi2.on = true; gi2.x = d.g[0]; gi2.z = d.g[1]; gi2.step = 0.5; G.ev('giant'); } gi2.nx = d.g[0]; gi2.nz = d.g[1]; gi2.nhx = d.g[2]; gi2.nhz = d.g[3]; } else if (gi2.on) { gi2.on = false; G.ev('giantgone'); }
       MP.snap = d; if (typeof d.tm === 'number' && Math.abs(G.time - d.tm) > 1) G.time = d.tm; return; }
-    if (d.t === 'k' && MP.host) { var kl = d.l === 'p' ? G.peds : G.mobs, ke = kl[d.i]; if (!ke) return; if (d.l === 'f') { ke.fedT = 12; return; } if (ke.dead <= 0) { ke.dead = d.l === 'p' ? 15 : (ke.boss || ke.kind === 'bear' ? 600 : 12); G.ev('boom', { x: ke.x, z: ke.z, kind: ke.kind, look: ke.look || 0, otter: !!ke.otter }); } return; }
+    if (d.t === 'k' && MP.host) { var kl = d.l === 'p' ? G.peds : d.l === 's' ? G.soldiers : d.l === 't' ? G.wtanks : G.mobs, ke = kl[d.i]; if (!ke) return; if (d.l === 'f') { ke.fedT = 12; return; } if (ke.dead <= 0) { ke.dead = d.l === 'p' ? 15 : d.l === 's' ? 7 : d.l === 't' ? 18 : (ke.boss || ke.kind === 'bear' ? 600 : 12); G.ev('boom', { x: ke.x, z: ke.z, kind: ke.kind, look: ke.look || 0, otter: !!ke.otter }); } return; }
     if (d.t === 'e') { MP.rx = true; try { if (d.k === 'col') mpCollapse(d.i); else if (d.k === 'gi') { var gw = G.giant; if (MP.host && !gw.on) { gw.on = true; gw.t = 0; gw.x = -6; gw.z = SIZE * 0.5; gw.tx = SIZE * 0.5; gw.tz = SIZE * 0.5; G.ev('giant'); } } else if (d.k === 'bp' && d.b) { var pk = d.b[0] + ',' + d.b[1] + ',' + d.b[2]; if (G.blocks[pk] === undefined && G.nblocks < BMAX) { G.blocks[pk] = d.b[3] | 0; G.nblocks++; syncBlocks(false); } } else if (d.k === 'br' && d.b) { var rk = d.b[0] + ',' + d.b[1] + ',' + d.b[2]; if (G.blocks[rk] !== undefined) { delete G.blocks[rk]; G.nblocks--; syncBlocks(false); } } } catch (e9) {} MP.rx = false; if (MP.host) mpSend(d, c); return; }
     if (d.t === 's' && d.id && d.id !== MP.id) { var b = MP.buds[d.id]; if (!b) b = MP.buds[d.id] = mpBud(d); b.d = d; b.at = clock; b.via = c; if (MP.host) for (var i = 0; i < MP.conns.length; i++) if (MP.conns[i] !== c && MP.conns[i].open) MP.conns[i].send(d); }
   }
-  function mpWaveOff() { if (G && G.wave.net) { G.wave.net = false; G.wave.net0 = false; G.wave.on = false; G.wave.next = 60; G.mobs = G.mobs.filter(function (m) { return !m.wave; }); } }
+  function mpWaveOff() { if (G && G.war.net) { G.war.net = false; G.soldiers = []; G.wtanks = []; } if (G && G.wave.net) { G.wave.net = false; G.wave.net0 = false; G.wave.on = false; G.wave.next = 60; G.mobs = G.mobs.filter(function (m) { return !m.wave; }); } }
   function mpSend(msg, except) { for (var i = 0; i < MP.conns.length; i++) if (MP.conns[i] !== except && MP.conns[i].open) MP.conns[i].send(msg); }
   function mpCollapse(i) { var l = G.w.lots[i]; if (!l || l.dead) return; l.dead = true; for (var k = 0; k < G.w.stores.length; k++) if (G.w.stores[k].lot === l) { G.w.stores[k].cool = 1e9; G.w.stores[k].dead = true; } var was = MP.rx; MP.rx = true; handle({ t: 'collapse', i: i, bonus: 0 }); MP.rx = was; }
   function mpEv(ev) {       /* things that happen here and should happen for everyone */
@@ -1922,8 +1966,8 @@ Game.prototype.updateMoon = function (dt) {
   function mpApply(list, a, tag, dt) {       /* a joined player's zombies, bears and people are wherever the host says they are */
     var n = Math.min(list.length, Math.floor(a.length / 4)), i, e, al = Math.min(1, dt * 9);
     for (i = 0; i < n; i++) { e = list[i]; var tx = a[i * 4] / 10, tz = a[i * 4 + 1] / 10, an = a[i * 4 + 2] / 100, fl = a[i * 4 + 3], key = tag + i, gone = (fl & 1) || (fl & 8);
-      if (gone) { if (e.dead <= 0 && (fl & 1) && !(MP.pend[key] > clock)) G.ev('boom', { x: e.x, z: e.z, kind: e.kind, look: e.look || 0, otter: !!e.otter }); e.dead = 5; e.netDead = true; continue; }
-      if (e.dead > 0) { if (e.netDead) { e.dead = 0; e.netDead = false; e.hp = e.boss ? 14 : (e.kind === 'bear' ? 6 : (e.kind === 'zombie' ? 2 : 1)); e.nx = tx; e.nz = tz; } else { if (!(MP.pend[key] > clock)) { MP.pend[key] = clock + 2.5; mpSend({ t: 'k', l: tag, i: i }); } continue; } }
+      if (gone) { if (e.dead <= 0 && (fl & 1) && !(MP.pend[key] > clock)) G.ev('boom', { x: e.x, z: e.z, kind: e.kind, side: e.side, quiet: tag === 's' || tag === 't', look: e.look || 0, otter: !!e.otter }); e.dead = 5; e.netDead = true; continue; }
+      if (e.dead > 0) { if (e.netDead) { e.dead = 0; e.netDead = false; e.hp = e.boss ? 14 : (e.kind === 'bear' ? 6 : (e.kind === 'wtank' ? 8 : (e.kind === 'zombie' || e.kind === 'soldier' ? 2 : 1))); e.nx = tx; e.nz = tz; } else { if (!(MP.pend[key] > clock)) { MP.pend[key] = clock + 2.5; mpSend({ t: 'k', l: tag, i: i }); } continue; } }
       if (e.nx === undefined || Math.abs(tx - e.nx) > 8 || Math.abs(tz - e.nz) > 8) { e.nx = tx; e.nz = tz; } e.nx += (tx - e.nx) * al; e.nz += (tz - e.nz) * al; e.x = e.nx; e.z = e.nz; e.dx = Math.sin(an); e.dz = Math.cos(an); e.beach = !!(fl & 2); if (tag === 'p') e.moving = !!(fl & 4); }
   }
   function mpBud(d) {
@@ -1935,8 +1979,8 @@ Game.prototype.updateMoon = function (dt) {
   function mpTick(dt) {
     if (!MP.peer) return; var p = G.p, k, live = 0;
     if (MP.host && started) { var fr = []; for (k in MP.buds) { var hb = MP.buds[k], hd = hb.d; if (!hb.fr) hb.fr = { df: new Int16Array(SIZE * SIZE), t: 0 }; hb.fr.id = k; hb.fr.x = hd.x; hb.fr.z = hd.z; hb.fr.calm = !!hd.calm || !!hd.moon; hb.fr.ab = !!hd.ab; hb.fr.gone = clock - hb.at > 3; hb.fr.safe = !!hd.safe || clock - hb.at > 3 || hd.x < 1 || hd.z < 1 || hd.x > SIZE - 1 || hd.z > SIZE - 1; fr.push(hb.fr); } G.friends = fr;
-      MP.wT -= dt; if (MP.wT <= 0 && MP.conns.length) { MP.wT = 0.12; mpSend({ t: 'w', tm: Math.round(G.time * 10) / 10, m: mpPack(G.mobs), p: mpPack(G.peds), wv: [G.wave.n, G.wave.on ? 1 : 0, G.wave.left, G.wave.total, G.wave.cleared || 0], u: G.ufo.on ? [Math.round(G.ufo.x * 10) / 10, Math.round(G.ufo.z * 10) / 10, G.state === 'ufo' ? MP.id : (G.ufo.tf || MP.id)] : null, g: G.giant.on ? [Math.round(G.giant.x * 10) / 10, Math.round(G.giant.z * 10) / 10, Math.round(G.giant.hx * 100) / 100, Math.round(G.giant.hz * 100) / 100] : null }); } }
-    else if (!MP.host && MP.snap && started && MP.conns.length) { G.friends = null; mpApply(G.mobs, MP.snap.m || [], 'm', dt); mpApply(G.peds, MP.snap.p || [], 'p', dt);
+      MP.wT -= dt; if (MP.wT <= 0 && MP.conns.length) { MP.wT = 0.12; mpSend({ t: 'w', tm: Math.round(G.time * 10) / 10, m: mpPack(G.mobs), p: mpPack(G.peds), wv: [G.wave.n, G.wave.on ? 1 : 0, G.wave.left, G.wave.total, G.wave.cleared || 0], s: mpPack(G.soldiers), k: mpPack(G.wtanks), ws: G.war.shots.splice(0, 14), u: G.ufo.on ? [Math.round(G.ufo.x * 10) / 10, Math.round(G.ufo.z * 10) / 10, G.state === 'ufo' ? MP.id : (G.ufo.tf || MP.id)] : null, g: G.giant.on ? [Math.round(G.giant.x * 10) / 10, Math.round(G.giant.z * 10) / 10, Math.round(G.giant.hx * 100) / 100, Math.round(G.giant.hz * 100) / 100] : null }); } }
+    else if (!MP.host && MP.snap && started && MP.conns.length) { G.friends = null; mpApply(G.mobs, MP.snap.m || [], 'm', dt); mpApply(G.peds, MP.snap.p || [], 'p', dt); mpApply(G.soldiers, MP.snap.s || [], 's', dt); mpApply(G.wtanks, MP.snap.k || [], 't', dt);
       var uf3 = G.ufo, gi3 = G.giant, sa = Math.min(1, dt * 8); if (uf3.on && G.state !== 'ufo' && uf3.hx !== undefined) { if (Math.abs(uf3.hx - uf3.x) > 25 || Math.abs(uf3.hz - uf3.z) > 25) { uf3.x = uf3.hx; uf3.z = uf3.hz; } uf3.x += (uf3.hx - uf3.x) * sa; uf3.z += (uf3.hz - uf3.z) * sa; }
       if (gi3.on && gi3.nx !== undefined) { gi3.x += (gi3.nx - gi3.x) * sa; gi3.z += (gi3.nz - gi3.z) * sa; gi3.hx = gi3.nhx; gi3.hz = gi3.nhz; gi3.tx = gi3.x + gi3.hx * 60; gi3.tz = gi3.z + gi3.hz * 60; gi3.t = 0; } }
     MP.sendT -= dt; if (MP.sendT <= 0 && MP.conns.length && started) { MP.sendT = 0.1;
@@ -1989,7 +2033,8 @@ Game.prototype.updateMoon = function (dt) {
     if (t === 'toast') toast(ev.m, 1.4);
     else if (t === 'shot') { for (var ti = 0; ti < R.tracers.length; ti++) if (R.tracers[ti].life <= 0) { var tr = R.tracers[ti], ddx = ev.x1 - ev.x0, ddz = ev.z1 - ev.z0, len = Math.sqrt(ddx * ddx + ddz * ddz) || 0.1; tr.position.set((ev.x0 + ev.x1) / 2, 1.05, (ev.z0 + ev.z1) / 2); tr.scale.z = len; tr.rotation.set(0, Math.atan2(ddx, ddz), 0); var sh0 = 1.05 + (G.p.bh || 0) + (G.p.jh || 0) + (G.p.fly || 0); if (!vr && sh0 > 1.6) { tr.position.set((ev.x0 + ev.x1) / 2, (sh0 + 1) / 2, (ev.z0 + ev.z1) / 2); tr.rotation.set(0, 0, 0); tr.lookAt(ev.x1, 1, ev.z1); tr.scale.z = Math.sqrt(len * len + (sh0 - 1) * (sh0 - 1)); } if (vr) { muzzle.getWorldPosition(tmpV); var gl = Math.hypot(ev.x1 - tmpV.x, ev.z1 - tmpV.z) || 0.1; tr.position.set((tmpV.x + ev.x1) / 2, (tmpV.y + 1) / 2, (tmpV.z + ev.z1) / 2); tr.rotation.set(0, 0, 0); tr.lookAt(ev.x1, 1, ev.z1); tr.scale.z = gl; } tr.life = 0.07; tr.visible = true; break; } tone(900, 0.09, 0.16, 'square', 160); tone(140, 0.08, 0.2, 'sawtooth', 60); }
     else if (t === 'hit') debris(ev.x, 0.9, ev.z, 4, [0xffffff, 0xffe14f], 4);
-    else if (t === 'boom') { if (ev.kind === 'bear') toast(ev.otter ? 'JULIA OTTER WILL BE BACK' : 'GEMMA DOWN! +$300', 1.8, ev.otter ? '#7fe3ea' : '#ff8a2b'); blood(ev.x, ev.z, ev.kind === 'bear' ? 2 : 1, ev.kind); debris(ev.x, 0.4, ev.z, ev.kind === 'bear' ? 34 : 22, BOOMCOL[ev.kind] || BOOMCOL.ped, ev.kind === 'bear' ? 9 : 7); shake = Math.max(shake, 0.12); tone(180, 0.2, 0.22, 'square', 50); }
+    else if (t === 'boom' && ev.quiet && Math.hypot(ev.x - G.p.x, ev.z - G.p.z) > 30) { /* too far away to notice */ }
+    else if (t === 'boom') { if (ev.kind === 'bear') toast(ev.otter ? 'JULIA OTTER WILL BE BACK' : 'GEMMA DOWN! +$300', 1.8, ev.otter ? '#7fe3ea' : '#ff8a2b'); blood(ev.x, ev.z, ev.kind === 'bear' ? 2 : 1, ev.kind); debris(ev.x, 0.4, ev.z, ev.kind === 'bear' ? 34 : 22, BOOMCOL[ev.kind === 'soldier' ? 'soldier' + (ev.side || 0) : ev.kind] || BOOMCOL.ped, ev.kind === 'bear' ? 9 : 7); shake = Math.max(shake, 0.12); tone(180, 0.2, 0.22, 'square', 50); }
     else if (t === 'explode') { smoke(ev.x, 0.8, ev.z, 5, ev.r * 0.6, true); smoke(ev.x, 1.2, ev.z, 7, ev.r * 0.8); blast(ev.x, ev.z, ev.r); debris(ev.x, 0.3, ev.z, 26, [0xffb62e, 0xff5a1f, 0x3a3550, 0x8d94a0], 11); shake = Math.max(shake, 0.45); tone(90, 0.7, 0.4, 'sawtooth', 28); tone(240, 0.25, 0.25, 'square', 60); }
     else if (t === 'crack') { var cl = G.w.lots[ev.i], cut = cl.h * (0.3 + 0.7 * ev.f), jg = cl.h * 0.22; chop(R.flat, cl.rr.f, cut, jg, 0.75); chop(R.walls, cl.rr.w, cut, jg, 0.75); chop(R.neon, cl.rr.n, cut, jg, 0.4); chop(R.glass, cl.rr.g, cut, jg, 0.6);
       debris(cl.x + cl.w / 2, cut, cl.z + cl.d / 2, 60, [cl.tintHex, 0x8d94a0, 0x4a4468], 9, cl.w); shake = Math.max(shake, 0.45); toast(ev.left > 1 ? 'IT IS COMING APART' : 'ONE MORE!', 1, '#ffd23f'); tone(80, 0.6, 0.35, 'sawtooth', 30); }
@@ -2019,6 +2064,11 @@ Game.prototype.updateMoon = function (dt) {
     else if (t === 'wave') { toast('WAVE ' + ev.n + '!  ' + ev.count + ' ZOMBIES ARE COMING', 4.5, '#ff5a5a'); tone(220, 0.5, 0.25, 'sawtooth', 440); tone(220, 0.5, 0.25, 'sawtooth', 440, 0.6); tone(220, 0.7, 0.25, 'sawtooth', 520, 1.2); }
     else if (t === 'waveclear') { toast('WAVE ' + ev.n + ' CLEARED!  ' + (ev.unlock || '') + '  +$' + ev.bonus, 5.5, '#5dfc8a'); debris(G.p.x, 2.2 + (G.p.fly || 0) + (G.p.bh || 0), G.p.z, 120, [0xff4fa3, 0xffd23f, 0x5dfc8a, 0x35e8ff, 0xffffff, 0xb06bff], 10, 0.4); jingle([523, 659, 784, 1047, 1319], 0.1, 'triangle'); }
     else if (t === 'hungry') toast('THE FAMILY IS OUT OF ' + ev.k + '. ROB A STORE AND CARRY IT HOME', 4, '#ffd23f');
+    else if (t === 'wshot' || t === 'wshell') { var wdx = ev.x1 - ev.x0, wdz = ev.z1 - ev.z0, wl = Math.sqrt(wdx * wdx + wdz * wdz) || 0.1, wpd = Math.hypot((ev.x0 + ev.x1) / 2 - G.p.x, (ev.z0 + ev.z1) / 2 - G.p.z), shell = t === 'wshell';
+      if (wpd < (vr ? 45 : 70)) { for (var wi = 0; wi < R.wtr.length; wi++) if (R.wtr[wi].life <= 0) { var w3 = R.wtr[wi]; w3.material = R.wtrM[shell ? 2 : (ev.side ? 1 : 0)]; w3.position.set((ev.x0 + ev.x1) / 2, shell ? 1.5 : 1.15, (ev.z0 + ev.z1) / 2); w3.rotation.set(0, Math.atan2(wdx, wdz), 0); w3.scale.set(shell ? 2.4 : 1, shell ? 2.4 : 1, wl); w3.visible = true; w3.life = shell ? 0.12 : 0.07; break; } }
+      if (wpd < 55 && clock - warSnd > (shell ? 0 : 0.11)) { warSnd = clock; var wv0 = Math.max(0.02, 0.16 * (1 - wpd / 55)); if (shell) tone(70, 0.4, wv0 * 2, 'sawtooth', 30); else tone(520 + (ev.side ? 90 : 0), 0.05, wv0, 'square', 160); } }
+    else if (t === 'warstart') toast('WAR! THE RED ARMY AND THE BLUE ARMY ARE FIGHTING IN THE STREETS. THEY MOSTLY IGNORE YOU', 5, '#ffd23f');
+    else if (t === 'warwin') toast(ARMYN[ev.side] + ' WINS THIS BATTLE. THEY ARE REGROUPING', 3.5, ev.side ? '#7ab8ff' : '#ff7a6a');
     else if (t === 'popcop') { debris(ev.x, 1.2, ev.z, 110, [0xff4fa3, 0xffd23f, 0x5dfc8a, 0x35e8ff, 0xffffff, 0xb06bff], 11, 0.8); tone(900, 0.1, 0.2, 'square', 1800); tone(1400, 0.2, 0.12, 'sine', 500, 0.05); toast('POP!', 0.8, '#ff4fa3'); }
     else if (t === 'breach') { ev.tiles.forEach(function (k) { if (R.fence[k]) squash(R.flat, R.fence[k], 0.5); }); debris(ev.x, 0.8, ev.z, 70, [0x8d94a0, 0x4a4468, 0xffb62e], 11, 2); toast('WALL DOWN! GO FOR THE ROCKET', 3, '#ffb62e'); shake = Math.max(shake, 0.6); }
     else if (t === 'tall') { toast('SOMETHING TALL IS COMING', 3.5, '#b9b6ff'); tone(40, 3, 0.35, 'sawtooth', 70); tone(660, 2.5, 0.04, 'sine', 620); }
@@ -2155,6 +2205,13 @@ Game.prototype.updateMoon = function (dt) {
     if (vr) { var far2 = 38 * 38; for (i = 0; i < R.pedC.length; i++) if ((G.peds[i].x - p.x) * (G.peds[i].x - p.x) + (G.peds[i].z - p.z) * (G.peds[i].z - p.z) > far2) R.pedC[i].visible = false; for (i = 0; i < G.mobs.length; i++) if ((G.mobs[i].x - p.x) * (G.mobs[i].x - p.x) + (G.mobs[i].z - p.z) * (G.mobs[i].z - p.z) > far2) R.mobC[i].visible = false; for (i = 0; i < G.cops.length; i++) if ((G.cops[i].x - p.x) * (G.cops[i].x - p.x) + (G.cops[i].z - p.z) * (G.cops[i].z - p.z) > far2) R.cops[i].visible = false; }
     for (i = 0; i < DN; i++) { if (dLife[i] <= 0) continue; var da = i * 3; dLife[i] -= dt; dVel[da + 1] -= 22 * dt; dPos[da] += dVel[da] * dt; dPos[da + 1] += dVel[da + 1] * dt; dPos[da + 2] += dVel[da + 2] * dt; if (dPos[da + 1] < 0.12) { dPos[da + 1] = 0.12; dVel[da + 1] *= -0.35; dVel[da] *= 0.6; dVel[da + 2] *= 0.6; } dummy.position.set(dPos[da], dPos[da + 1], dPos[da + 2]); dummy.rotation.set(dSpin[i] + clock * 3, dSpin[i], 0); dummy.scale.setScalar(dLife[i] <= 0 ? 0 : Math.min(1, dLife[i] * 2)); dummy.updateMatrix(); R.deb.setMatrixAt(i, dummy.matrix); }
     R.deb.instanceMatrix.needsUpdate = true;
+    for (i = 0; i < R.wtr.length; i++) if (R.wtr[i].life > 0) { R.wtr[i].life -= dt; if (R.wtr[i].life <= 0) R.wtr[i].visible = false; }
+    (function () {       /* the two armies */
+      var S = G.soldiers, T = G.wtanks, q; while (R.solC.length < S.length) { var sd = R.solC.length % 2, sc = makeChar({ shirt: ARMY[sd], pants: ARMYD[sd], shoes: 0x23262e, skin: [0xe8b88a, 0x8a5a3c, 0xc98f62][R.solC.length % 3], hat: ARMYD[sd] }); sc.ghost.visible = false; var gun = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.6), CHMAT || new THREE.MeshLambertMaterial({ color: 0x23262e })); gun.position.set(0, -0.5, 0.25); sc.armR.add(gun); world.add(sc); R.solC.push(sc); }
+      for (q = 0; q < R.solC.length; q++) { var so = S[q], sm = R.solC[q]; if (!so || so.dead > 0 || G.moon || (vr && (Math.abs(so.x - p.x) > 40 || Math.abs(so.z - p.z) > 40))) { sm.visible = false; continue; } sm.visible = true; animChar(sm, so, dt, 1.15); if (so.fireT > 0 || !so.moving) { sm.armR.rotation.x = -1.45; sm.armL.rotation.x = -1.1; } }
+      while (R.wtk.length < T.length) { var tk = buildTank(), fl = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 0.06), new THREE.MeshBasicMaterial({ color: ARMY[R.wtk.length % 2] })), pole = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.6, 0.06), new THREE.MeshBasicMaterial({ color: 0x23262e })), band = new THREE.Mesh(new THREE.BoxGeometry(2.56, 0.18, 3.96), new THREE.MeshBasicMaterial({ color: ARMY[R.wtk.length % 2] })); pole.position.set(-0.8, 2.6, -1.4); fl.position.set(-0.32, 3.1, -1.4); band.position.set(0, 0.72, 0); tk.add(pole); tk.add(fl); tk.add(band); world.add(tk); R.wtk.push(tk); }
+      for (q = 0; q < R.wtk.length; q++) { var tt = T[q], tm = R.wtk[q]; if (!tt || tt.dead > 0 || G.moon) { tm.visible = false; continue; } tm.visible = true; tm.position.set(tt.x, 0, tt.z); var ta = Math.atan2(tt.dx || 0, tt.dz || 1), da = ta - tm.rotation.y; while (da > Math.PI) da -= 6.2832; while (da < -Math.PI) da += 6.2832; tm.rotation.y += da * Math.min(1, dt * 5); }
+    })();
     for (i = 0; i < R.tracers.length; i++) if (R.tracers[i].life > 0) { R.tracers[i].life -= dt; if (R.tracers[i].life <= 0) R.tracers[i].visible = false; }
     for (i = 0; i < R.blasts.length; i++) { var bl = R.blasts[i]; if (bl.life > 0) { bl.life -= dt * 2.6; bl.scale.setScalar(bl.r * (1.1 - bl.life * 0.8)); bl.material.opacity = Math.max(0, bl.life); if (bl.life <= 0) bl.visible = false; } }
     syncList(R.projC, G.proj.length, function () {
@@ -2264,7 +2321,7 @@ Game.prototype.updateMoon = function (dt) {
     else if (G.drive) goal = 'Driving. Run them down. E or EXIT to get out';
     var wvv = G.wave, wshow = !vr && started && (wvv.on || (!wvv.off && wvv.next < 20 && !G.moon)) && G.state !== 'inside' && G.state !== 'rob'; $('waveb').style.display = wshow ? 'grid' : 'none';
     if (wshow) { var wt1 = wvv.on ? 'WAVE ' + wvv.n + (wvv.n <= 10 ? ' / 10' : '') : 'WAVE ' + (wvv.n + 1) + ' IN ' + Math.max(0, Math.ceil(wvv.next)), wt2 = wvv.on ? wvv.left + ' of ' + wvv.total + ' zombies left' : 'Get ready'; if ($('wvT').textContent !== wt1) $('wvT').textContent = wt1; if ($('wvL').textContent !== wt2) $('wvL').textContent = wt2; $('wvB').style.width = (wvv.on && wvv.total ? Math.round(100 * (wvv.total - wvv.left) / wvv.total) : 0) + '%'; }
-    if (!(MP.peer && !MP.host)) { G.wave.off = !wavesOn; var wc = vr ? 12 : 28; for (var bk2 in MP.buds) if (MP.buds[bk2].d && MP.buds[bk2].d.cap) wc = Math.min(wc, MP.buds[bk2].d.cap); G.waveCap = wc; }
+    if (!(MP.peer && !MP.host)) { G.wave.off = !wavesOn; var wc = vr ? 12 : 28; for (var bk2 in MP.buds) if (MP.buds[bk2].d && MP.buds[bk2].d.cap) wc = Math.min(wc, MP.buds[bk2].d.cap); G.waveCap = wc; G.war.off = !warOn; G.war.cap = Math.max(3, Math.round(wc * 0.36)); }
     if (G.perks.crown && !R.player.crownM) { R.player.crownM = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.42), new THREE.MeshBasicMaterial({ color: 0xffd23f })); R.player.crownM.position.y = 1.86; R.player.add(R.player.crownM); }
     if ($('goal').textContent !== goal) $('goal').textContent = goal;
     var showPlay = G.state === 'play' || G.state === 'inside', nc = G.state === 'play' && (G.drive || G.nearCar());
