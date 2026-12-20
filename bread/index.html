@@ -126,7 +126,7 @@
   <div id="wanted"></div>
 </div>
 <button id="menub" type="button">MENU</button>
-<div id="mini"><div id="minih">MENU</div><button id="snd" type="button">Sound: On</button><button id="hideui" type="button">Hide</button><button id="lofi" type="button">Pixels: Fine</button><button id="glowb" type="button">Glow: On</button><button id="camb" type="button">Cam: Top</button><button id="wvbtn" type="button">Waves: On</button><button id="warbtn" type="button">War: On</button><button id="mpbtn" type="button">Play together</button><button id="vrbtn" type="button">Enter VR</button><button id="vigbtn" type="button">Vignette: On</button><button id="hubb" type="button">Back to all games</button><button id="minix" type="button">Close</button></div>
+<div id="mini"><div id="minih">MENU</div><button id="snd" type="button">Sound: On</button><button id="hideui" type="button">Hide</button><button id="lofi" type="button">Pixels: Fine</button><button id="glowb" type="button">Glow: On</button><button id="camb" type="button">Cam: Top</button><button id="wvbtn" type="button">Waves: On</button><button id="warbtn" type="button">War: On</button><button id="cotb" type="button">Coaster tilt: On</button><button id="mpbtn" type="button">Play together</button><button id="vrbtn" type="button">Enter VR</button><button id="vigbtn" type="button">Vignette: On</button><button id="hubb" type="button">Back to all games</button><button id="minix" type="button">Close</button></div>
 <div id="money"><span id="bill">$</span><span id="cashbig">$0</span></div>
 <div id="rate"></div>
 <div id="map" class="panel"><canvas id="mapc" width="464" height="464" role="button" aria-label="City map. Tap to enlarge"></canvas></div>
@@ -596,7 +596,11 @@ Game.prototype.netWorld = function (dt) {
 };
 // The roller coaster: a giant track that leaves the beach, climbs over the east side, drops into a loop above the rooftops and circles the whole city.
 var COAST = (function () {
-  var Z = SIZE, P = [[104, 1.2, Z + 11], [124, 1.2, Z + 11], [136, 6, Z + 6], [148, 26, 138], [150, 46, 114], [148, 60, 92], [144, 50, 76], [132, 27, 60], [124, 26, 54], [112, 26, 50], [101, 37, 49], [112, 48, 48], [123, 37, 47], [112, 26, 46], [98, 28, 43], [76, 44, 36], [52, 30, 28], [30, 34, 30], [16, 38, 48], [14, 34, 76], [18, 46, 98], [26, 30, 116], [40, 42, 132], [60, 30, 146], [78, 14, Z + 6], [92, 3, Z + 11]];
+  var Z = SIZE, P = [[104, 1.2, Z + 11], [124, 1.2, Z + 11], [136, 6, Z + 6], [148, 26, 138], [150, 46, 114], [148, 60, 92], [144, 50, 76], [132, 27, 60], [124, 26, 54],
+    [112, 26, 50], [101, 37, 49], [112, 48, 48], [123, 37, 47], [112, 26, 46], [98, 28, 43],       /* loop one, heading west over the east side */
+    [82, 42, 36], [66, 28, 31], [53, 25, 28], [42, 35, 27], [53, 45, 26], [64, 35, 25], [53, 25, 24], [38, 28, 22],       /* loop two, along the north edge */
+    [24, 34, 26], [14, 38, 42], [13, 32, 64], [14, 27, 80], [16, 25, 93], [17, 35, 104], [18, 45, 93], [19, 35, 82], [20, 25, 93], [22, 28, 108],       /* loop three, down the west side */
+    [28, 40, 122], [42, 34, 136], [60, 28, 146], [78, 14, Z + 6], [92, 3, Z + 11]];
   var n = P.length, M = n * 80, D = [], cum = [0], i, k;
   function cr(u) { var a = Math.floor(u), t = u - a, p0 = P[(a - 1 + n) % n], p1 = P[a % n], p2 = P[(a + 1) % n], p3 = P[(a + 2) % n], o = [0, 0, 0]; for (var q = 0; q < 3; q++) o[q] = 0.5 * (2 * p1[q] + (p2[q] - p0[q]) * t + (2 * p0[q] - 5 * p1[q] + 4 * p2[q] - p3[q]) * t * t + (3 * p1[q] - p0[q] - 3 * p2[q] + p3[q]) * t * t * t); return o; }
   for (i = 0; i <= M; i++) { D.push(cr(i / M * n)); if (i) cum.push(cum[i - 1] + Math.hypot(D[i][0] - D[i - 1][0], D[i][1] - D[i - 1][1], D[i][2] - D[i - 1][2])); }
@@ -608,16 +612,20 @@ var COAST = (function () {
     C.ux[i] = ux; C.uy[i] = uy; C.uz[i] = uz; }
   return C;
 })();
+Game.prototype.coAt = function (s, o) {       /* a point on the track, blended between samples so the ride is smooth */
+  var C = COAST, u = (((s % C.L) + C.L) % C.L) / C.ds, i = Math.floor(u) % C.N, j = (i + 1) % C.N, f = u - Math.floor(u), g = 1 - f; o = o || {};
+  o.x = C.x[i] * g + C.x[j] * f; o.y = C.y[i] * g + C.y[j] * f; o.z = C.z[i] * g + C.z[j] * f; o.tx = C.tx[i] * g + C.tx[j] * f; o.ty = C.ty[i] * g + C.ty[j] * f; o.tz = C.tz[i] * g + C.tz[j] * f; o.ux = C.ux[i] * g + C.ux[j] * f; o.uy = C.uy[i] * g + C.uy[j] * f; o.uz = C.uz[i] * g + C.uz[j] * f; o.lift = C.lift[i]; return o;
+};
 Game.prototype.coIdx = function (s) { var C = COAST; return Math.floor((((s % C.L) + C.L) % C.L) / C.ds) % C.N; };
 Game.prototype.nearCoaster = function () { var C = COAST, i = this.coIdx(C.stopS), p = this.p; return this.state === 'play' && !this.drive && !this.moon && this.co.stopT > 0 && Math.abs(p.x - C.x[i]) < 7 && Math.abs(p.z - C.z[i]) < 4.5; };
 Game.prototype.coasterTick = function (dt) {
   var c = this.co, C = COAST, p = this.p, i;
   if (c.stopT > 0) { c.stopT -= dt; if (c.stopT <= 0) { c.v = 3; c.s = C.stopS + 0.8; if (c.rider) this.ev('coastgo'); } }
-  else { i = this.coIdx(c.s); if (C.lift[i]) c.v += (8 - c.v) * Math.min(1, dt * 2); else c.v += (-11 * C.ty[i] - 0.012 * c.v) * dt; c.v = Math.max(5, Math.min(34, c.v));
+  else { var q0 = this.coAt(c.s, this.coQ || (this.coQ = {})); if (q0.lift) c.v += (8 - c.v) * Math.min(1, dt * 2); else c.v += (-11 * q0.ty - 0.01 * c.v) * dt; c.v = Math.max(6, Math.min(34, c.v));
     var dstop = (C.stopS - c.s + C.L) % C.L; if (dstop < 34) c.v = Math.min(c.v, 3.5 + dstop * 0.55);
     if (dstop <= c.v * dt + 0.01) { c.s = C.stopS; c.v = 0; c.stopT = 9; if (c.rider) { c.rider = false; i = this.coIdx(c.s); this.state = 'play'; p.fly = 0; p.x = C.x[i]; p.z = C.z[i] - 2.4; this.ev('coastend'); } }
     else c.s = (c.s + c.v * dt) % C.L; }
-  if (c.rider) { i = this.coIdx(c.s); p.x = C.x[i]; p.z = C.z[i]; p.fly = C.y[i] + 0.35; var h = Math.hypot(C.tx[i], C.tz[i]); if (h > 0.55 && C.uy[i] > 0.2) { p.dx = C.tx[i] / h; p.dz = C.tz[i] / h; } p.moving = false; }
+  if (c.rider) { var q1 = this.coAt(c.s, this.coQ || (this.coQ = {})); p.x = q1.x; p.z = q1.z; p.fly = q1.y + 0.35; var h = Math.hypot(q1.tx, q1.tz); if (h > 0.55 && q1.uy > 0.2) { p.dx = q1.tx / h; p.dz = q1.tz / h; } p.moving = false; }
 };
 Game.prototype.update = function (dt) {
   var p = this.p, w = this.w, i, s, st = this.state;
@@ -1466,7 +1474,8 @@ Game.prototype.updateMoon = function (dt) {
     c.position.set(e.x, 0.15, e.z); if (e.dx || e.dz) { var ta = Math.atan2(e.dx, e.dz), da = ta - c.rotation.y; while (da > Math.PI) da -= 6.2832; while (da < -Math.PI) da += 6.2832; c.rotation.y += da * Math.min(1, dt * 8); }
     c.phase += dt * (e.charge > 0 && e.hunt ? 16 : 7); var sw = Math.sin(c.phase) * 0.7; c.legs[0].rotation.x = sw; c.legs[1].rotation.x = sw; c.legs[2].rotation.x = -sw; c.legs[3].rotation.x = -sw; c.body.position.y = 0.9 + Math.abs(Math.cos(c.phase)) * 0.05;
   }
-  var coX = new THREE.Vector3(), coY = new THREE.Vector3(), coZ = new THREE.Vector3(), coM = new THREE.Matrix4();
+  var coX = new THREE.Vector3(), coY = new THREE.Vector3(), coZ = new THREE.Vector3(), coM = new THREE.Matrix4(), coQ = {}, coLT = 0, coLP = 0, nightK = 0, coBump = 0, coTilt = true;
+  function coTiltToggle() { coTilt = !coTilt; $('cotb').textContent = 'Coaster tilt: ' + (coTilt ? 'On' : 'Off'); toast(coTilt ? 'COASTER: FULL TILT AND LOOPS' : 'COASTER: COMFORT VIEW. NO TILTING, NO GOING UPSIDE DOWN', 2.6, '#ff4fa3'); }
   var ARMY = [0xd8342c, 0x2f6fe0], ARMYD = [0x7a1c18, 0x183a80], ARMYN = ['RED ARMY', 'BLUE ARMY'];
   var BOOMCOL = { soldier0: [0xd8342c, 0x7a1c18, 0xe8b88a, 0x3a3f4a], soldier1: [0x2f6fe0, 0x183a80, 0xe8b88a, 0x3a3f4a], wtank: [0x4f6b3a, 0x23262e, 0xffb62e, 0x8d94a0], zombie: [0x8fcf6a, 0x5a8a3a, 0x6b7a4a, 0xb02a3a], bear: [0x7a4a2a, 0x5f3a20, 0xd9b48a, 0xb02a3a], cop: [0x24407a, 0x16264d, 0xe8b88a, 0xffd23f], ped: [0xffe14f, 0x35e8ff, 0xff8a5c, 0xe8b88a, 0xb07cff], guard: [0x5a5f6b, 0xffb62e, 0xe8b88a], robber: [0xc0392b, 0x23232b, 0xc98f62] };
   function build(seed, diff) {
@@ -1839,7 +1848,9 @@ Game.prototype.updateMoon = function (dt) {
       var si = G.coIdx(C.stopS), sx0 = C.x[si], sz0 = C.z[si]; sup.box(sx0 - 11, 0.08, sz0 - 2.9, 22, 0.75, 1.9, 0x9a6a3c, 0xc98f62); for (k = 0; k < 2; k++) { sup.box(sx0 - 11 + k * 21.7, 0.8, sz0 - 2.8, 0.3, 5.2, 0.3, 0xf4f4f0); sup.box(sx0 - 11.2 + k * 21.7, 6, sz0 - 3, 0.7, 0.5, 0.7, 0xff4fa3); } for (k = 0; k < 11; k++) sup.box(sx0 - 10 + k * 2, 0.83, sz0 - 2.9, 1, 0.03, 0.25, k % 2 ? 0xff4fa3 : 0xffd23f);
       world.add(sup.mesh(new THREE.MeshLambertMaterial({ vertexColors: true })));
       var sg = new THREE.Sprite(new THREE.SpriteMaterial({ map: pixelTex(160, 28, function (x) { x.fillStyle = '#14041f'; x.fillRect(0, 0, 160, 28); x.fillStyle = '#ffd23f'; x.font = 'bold 17px monospace'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('ROLLER COASTER', 80, 15); }) })); sg.scale.set(6.2, 1.1, 1); sg.position.set(sx0, 6.6, sz0 - 2.7); world.add(sg);
-      R.coCars = [0, 1, 2, 3].map(function (q2) { var cb2 = new Builder(), CC = [0xff4fa3, 0x35e8ff, 0xffd23f, 0x5dfc8a][q2]; vbx(cb2, 1.5, 0.3, 2.2, 0x23262e, 0, 0.12, 0); vbx(cb2, 1.5, 0.55, 0.14, CC, 0, 0.5, 1.03); vbx(cb2, 1.5, 0.55, 0.14, CC, 0, 0.5, -1.03); vbx(cb2, 0.14, 0.55, 2.2, CC, -0.68, 0.5, 0); vbx(cb2, 0.14, 0.55, 2.2, CC, 0.68, 0.5, 0); vbx(cb2, 1.2, 0.7, 0.16, 0x3a3f4a, 0, 0.7, -0.55); vbx(cb2, 1.2, 0.16, 0.5, 0x3a3f4a, 0, 0.42, -0.25); if (q2 === 0) vbx(cb2, 1.1, 0.4, 0.5, CC, 0, 0.42, 1.3); var cm = cb2.mesh(new THREE.MeshLambertMaterial({ vertexColors: true })); cm.frustumCulled = false; world.add(cm); return cm; });
+      var nl = Math.floor(N / 2), lg = new THREE.BoxGeometry(0.42, 0.42, 0.42); R.coLights = new THREE.InstancedMesh(lg, new THREE.MeshBasicMaterial({ color: 0xffffff }), nl); for (k = 0; k < nl; k++) { var li = k * 2, sdl = k % 2 ? 1.02 : -1.02, rx3 = C.uy[li] * C.tz[li] - C.uz[li] * C.ty[li], ry3 = C.uz[li] * C.tx[li] - C.ux[li] * C.tz[li], rz3 = C.ux[li] * C.ty[li] - C.uy[li] * C.tx[li]; dummy.position.set(C.x[li] + rx3 * sdl + C.ux[li] * 0.02, C.y[li] + ry3 * sdl + C.uy[li] * 0.02, C.z[li] + rz3 * sdl + C.uz[li] * 0.02); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); R.coLights.setMatrixAt(k, dummy.matrix); R.coLights.setColorAt(k, c3.setHex(0xffffff)); } R.coLights.frustumCulled = false; world.add(R.coLights);
+      R.coLamp = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), new THREE.MeshBasicMaterial({ color: 0xfff2c0 })); R.coLamp.position.set(sx0 - 10.85, 6.55, sz0 - 2.65); world.add(R.coLamp); var lamp2 = new THREE.Mesh(R.coLamp.geometry, R.coLamp.material); lamp2.position.set(sx0 + 10.85, 6.55, sz0 - 2.65); world.add(lamp2);
+      R.coCars = [0, 1, 2, 3].map(function (q2) { var cb2 = new Builder(), CC = [0xff4fa3, 0x35e8ff, 0xffd23f, 0x5dfc8a][q2]; vbx(cb2, 1.5, 0.3, 2.2, 0x23262e, 0, 0.12, 0); vbx(cb2, 1.5, 0.55, 0.14, CC, 0, 0.5, 1.03); vbx(cb2, 1.5, 0.55, 0.14, CC, 0, 0.5, -1.03); vbx(cb2, 0.14, 0.55, 2.2, CC, -0.68, 0.5, 0); vbx(cb2, 0.14, 0.55, 2.2, CC, 0.68, 0.5, 0); vbx(cb2, 1.2, 0.7, 0.16, 0x3a3f4a, 0, 0.7, -0.55); vbx(cb2, 1.2, 0.16, 0.5, 0x3a3f4a, 0, 0.42, -0.25); if (q2 === 3) vbx(cb2, 1.1, 0.4, 0.5, CC, 0, 0.42, 1.3); var cm = cb2.mesh(new THREE.MeshLambertMaterial({ vertexColors: true })); cm.frustumCulled = false; world.add(cm); var hl = new THREE.Mesh(new THREE.BoxGeometry(q2 === 3 ? 0.5 : 0.9, 0.14, 0.1), new THREE.MeshBasicMaterial({ color: q2 === 3 ? 0xfff2c0 : 0xff4d4d })); hl.position.set(0, 0.45, q2 === 3 ? 1.58 : -1.12); cm.add(hl); return cm; });
     })();
     R.boats = []; for (q = 0; q < 3; q++) { var bo = new THREE.Group(); function bb(w, h, d, hex, x, y, z) { var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: hex })); m.position.set(x, y, z); bo.add(m); } bb(4, 0.8, 1.4, 0xf4f4f0, 0, 0.4, 0); bb(0.14, 4.4, 0.14, 0x8a5a2b, 0, 3, 0); bb(2.2, 3.2, 0.08, [0xff4fa3, 0xffd23f, 0x35e8ff][q], 1.1, 3, 0); bo.position.set(q * 60, 0, SIZE + 46 + q * 9);       /* the boats pass beyond the end of the pier */ world.add(bo); R.boats.push(bo); }
     R.chute = new THREE.Group(); (function () { var cn = new THREE.Mesh(new THREE.SphereGeometry(2.3, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xff4fa3, side: THREE.DoubleSide, flatShading: true })); cn.scale.y = 0.6; R.chute.add(cn); var st = new THREE.Mesh(new THREE.SphereGeometry(2.33, 10, 5, 0, Math.PI * 2, 0.5, 0.35), new THREE.MeshLambertMaterial({ color: 0xf4f4f0, side: THREE.DoubleSide, flatShading: true })); st.scale.y = 0.6; R.chute.add(st);
@@ -1944,7 +1955,7 @@ Game.prototype.updateMoon = function (dt) {
   $('mpbtn').addEventListener('click', function () { $('mini').classList.remove('open'); }); $('vrbtn').addEventListener('click', function () { $('mini').classList.remove('open'); });
   function goHub() { var go = function () { location.href = '../'; }, xs = renderer.xr.getSession && renderer.xr.getSession(); if (xs) xs.end().then(go, go); else go(); }
   $('hubb').addEventListener('click', goHub); var hubHold = 0, hubMsg = false;
-  $('camb').addEventListener('click', camCycle); $('wvbtn').addEventListener('click', wavesToggle); $('warbtn').addEventListener('click', warToggle); press($('jumpb'), function () { G.jump(); });
+  $('camb').addEventListener('click', camCycle); $('wvbtn').addEventListener('click', wavesToggle); $('warbtn').addEventListener('click', warToggle); $('cotb').addEventListener('click', coTiltToggle); press($('jumpb'), function () { G.jump(); });
   ['upb', 'dnb'].forEach(function (id, k) { var el = $(id); el.addEventListener('pointerdown', function (e) { e.preventDefault(); altBtn = k ? -1 : 1; }); ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { el.addEventListener(n, function () { altBtn = 0; }); }); });
   window.addEventListener('keydown', function (e) {
     var k = e.key.toLowerCase(); if (k === ' ' || k.indexOf('arrow') === 0) e.preventDefault(); if (keys[k]) return; keys[k] = true; keyMove(); if (!G || !started) return;
@@ -2121,7 +2132,7 @@ Game.prototype.updateMoon = function (dt) {
       if (wpd < (vr ? 45 : 70)) { for (var wi = 0; wi < R.wtr.length; wi++) if (R.wtr[wi].life <= 0) { var w3 = R.wtr[wi]; w3.material = R.wtrM[shell ? 2 : (ev.side ? 1 : 0)]; w3.position.set((ev.x0 + ev.x1) / 2, shell ? 1.5 : 1.15, (ev.z0 + ev.z1) / 2); w3.rotation.set(0, Math.atan2(wdx, wdz), 0); w3.scale.set(shell ? 2.4 : 1, shell ? 2.4 : 1, wl); w3.visible = true; w3.life = shell ? 0.12 : 0.07; break; } }
       if (wpd < 55 && clock - warSnd > (shell ? 0 : 0.11)) { warSnd = clock; var wv0 = Math.max(0.02, 0.16 * (1 - wpd / 55)); if (shell) tone(70, 0.4, wv0 * 2, 'sawtooth', 30); else tone(520 + (ev.side ? 90 : 0), 0.05, wv0, 'square', 160); } }
     else if (t === 'warstart') toast('WAR! HUNDREDS OF RED AND BLUE SOLDIERS ARE FIGHTING IN THE STREETS. THEY MOSTLY IGNORE YOU', 5, '#ffd23f');
-    else if (t === 'coaster') { toast(vr ? 'HOLD ON!  A: PARACHUTE OFF ONCE YOU ARE HIGH UP' : 'HOLD ON!', 3.5, '#ff4fa3'); jingle([392, 523, 659, 784], 0.09, 'triangle'); }
+    else if (t === 'coaster') { toast(vr ? 'HOLD ON!  A: PARACHUTE OFF UP HIGH.  B: TILT ON/OFF' : 'HOLD ON!', 4, '#ff4fa3'); jingle([392, 523, 659, 784], 0.09, 'triangle'); }
     else if (t === 'coastend') { toast('WHAT A RIDE! IT LEAVES AGAIN IN A FEW SECONDS', 3, '#5dfc8a'); jingle([784, 659, 784, 1047], 0.09, 'triangle'); }
     else if (t === 'warwin') toast(ARMYN[ev.side] + ' WINS THIS BATTLE. THEY ARE REGROUPING', 3.5, ev.side ? '#7ab8ff' : '#ff7a6a');
     else if (t === 'popcop') { debris(ev.x, 1.2, ev.z, 110, [0xff4fa3, 0xffd23f, 0x5dfc8a, 0x35e8ff, 0xffffff, 0xb06bff], 11, 0.8); tone(900, 0.1, 0.2, 'square', 1800); tone(1400, 0.2, 0.12, 'sine', 500, 0.05); toast('POP!', 0.8, '#ff4fa3'); }
@@ -2260,9 +2271,11 @@ Game.prototype.updateMoon = function (dt) {
     if (vr) { var far2 = 38 * 38; for (i = 0; i < R.pedC.length; i++) if ((G.peds[i].x - p.x) * (G.peds[i].x - p.x) + (G.peds[i].z - p.z) * (G.peds[i].z - p.z) > far2) R.pedC[i].visible = false; for (i = 0; i < G.mobs.length; i++) if ((G.mobs[i].x - p.x) * (G.mobs[i].x - p.x) + (G.mobs[i].z - p.z) * (G.mobs[i].z - p.z) > far2) R.mobC[i].visible = false; for (i = 0; i < G.cops.length; i++) if ((G.cops[i].x - p.x) * (G.cops[i].x - p.x) + (G.cops[i].z - p.z) * (G.cops[i].z - p.z) > far2) R.cops[i].visible = false; }
     for (i = 0; i < DN; i++) { if (dLife[i] <= 0) continue; var da = i * 3; dLife[i] -= dt; dVel[da + 1] -= 22 * dt; dPos[da] += dVel[da] * dt; dPos[da + 1] += dVel[da + 1] * dt; dPos[da + 2] += dVel[da + 2] * dt; if (dPos[da + 1] < 0.12) { dPos[da + 1] = 0.12; dVel[da + 1] *= -0.35; dVel[da] *= 0.6; dVel[da + 2] *= 0.6; } dummy.position.set(dPos[da], dPos[da + 1], dPos[da + 2]); dummy.rotation.set(dSpin[i] + clock * 3, dSpin[i], 0); dummy.scale.setScalar(dLife[i] <= 0 ? 0 : Math.min(1, dLife[i] * 2)); dummy.updateMatrix(); R.deb.setMatrixAt(i, dummy.matrix); }
     R.deb.instanceMatrix.needsUpdate = true;
-    (function () { var C = COAST, q; for (q = 0; q < R.coCars.length; q++) { var ci = G.coIdx(G.co.s - q * 2.5), cm = R.coCars[q]; coX.set(C.uy[ci] * C.tz[ci] - C.uz[ci] * C.ty[ci], C.uz[ci] * C.tx[ci] - C.ux[ci] * C.tz[ci], C.ux[ci] * C.ty[ci] - C.uy[ci] * C.tx[ci]); coY.set(C.ux[ci], C.uy[ci], C.uz[ci]); coZ.set(C.tx[ci], C.ty[ci], C.tz[ci]); coM.makeBasis(coX, coY, coZ); cm.quaternion.setFromRotationMatrix(coM); cm.position.set(C.x[ci] + C.ux[ci] * 0.12, C.y[ci] + C.uy[ci] * 0.12, C.z[ci] + C.uz[ci] * 0.12); cm.visible = !G.moon; }
+    (function () { var C = COAST, q; for (q = 0; q < R.coCars.length; q++) { var cq = G.coAt(G.co.s + q * 2.5, coQ), cm = R.coCars[q]; coX.set(cq.uy * cq.tz - cq.uz * cq.ty, cq.uz * cq.tx - cq.ux * cq.tz, cq.ux * cq.ty - cq.uy * cq.tx).normalize(); coZ.set(cq.tx, cq.ty, cq.tz).normalize(); coY.crossVectors(coZ, coX); coM.makeBasis(coX, coY, coZ); cm.quaternion.setFromRotationMatrix(coM); cm.position.set(cq.x + coY.x * 0.12, cq.y + coY.y * 0.12, cq.z + coY.z * 0.12); cm.visible = !G.moon; }
+      coLT -= dt; if (coLT <= 0) { coLT = 0.11; coLP = (coLP + 1) % 4; var lb = 0.16 + 0.84 * nightK, LC = [0xff4fa3, 0xffd23f, 0x35e8ff, 0x5dfc8a]; for (q = 0; q < R.coLights.count; q++) { cB.setHex(LC[(q + coLP) % 4]).multiplyScalar((q + coLP) % 4 === 0 ? lb : lb * 0.55); R.coLights.setColorAt(q, cB); } R.coLights.instanceColor.needsUpdate = true; R.coLamp.material.color.setHex(0xfff2c0).multiplyScalar(0.3 + 0.7 * nightK); }       /* chasing lights along the whole track, bright at night */
+      if (!vr && G.state !== 'coaster') camera.up.set(0, 1, 0);
       var nco = G.nearCoaster(); if (nco && !coHint) toast(vr ? 'PRESS A TO RIDE THE ROLLER COASTER' : 'THE ROLLER COASTER IS IN. PRESS RIDE', 2.6, '#ff4fa3'); coHint = nco;
-      if (G.state === 'coaster') { if (COAST.lift[G.coIdx(G.co.s)] && G.co.stopT <= 0) { coTick -= dt; if (coTick <= 0) { coTick = 0.22; tone(240, 0.04, 0.12, 'square'); } } if (R.player) R.player.visible = !vr; } })();
+      if (G.state === 'coaster') { coBump = 0; if (COAST.lift[G.coIdx(G.co.s)] && G.co.stopT <= 0) { coTick -= dt; coBump = Math.max(0, 0.03 - Math.abs(coTick - 0.11) * 0.3); if (coTick <= 0) { coTick = 0.22; tone(240, 0.04, 0.12, 'square'); } } if (R.player) R.player.visible = !vr; } })();       /* the chain lift clacks and bumps; the rest of the ride is smooth */
     for (i = 0; i < R.wtr.length; i++) if (R.wtr[i].life > 0) { R.wtr[i].life -= dt; if (R.wtr[i].life <= 0) R.wtr[i].visible = false; }
     (function () {       /* the two armies */
       var S = G.soldiers, T = G.wtanks, q, cnt = [0, 0], far = vr ? 55 : 1e9;
@@ -2353,7 +2366,7 @@ Game.prototype.updateMoon = function (dt) {
     R.beacons.visible = false; if (vr) { vrCamera(dt, G.state === 'launch'); } else {
     var hgt = portrait ? 21 : 15.5, backz = portrait ? 8.5 : 7.5, zoom = G.state === 'inside' ? 0.6 : G.state === 'airport' ? 0.46 : (G.drive ? 1.35 : (G.wanted || G.heistAlarm ? 1.22 : 1));
     if (G.state === 'launch') { want.set(L.rocket.x - 14, 14 + R.rocket.position.y * 0.5, L.rocket.z + 26); camLook.lerp(tmpV.set(L.rocket.x, R.rocket.position.y + 5, L.rocket.z), 1 - Math.exp(-3 * dt)); }
-    else if (G.state === 'coaster') { var ki = G.coIdx(G.co.s), KC = COAST, kb = portrait ? 11 : 8.5; want.set(p.x - KC.tx[ki] * kb + KC.ux[ki] * 3.4, p.fly - KC.ty[ki] * kb + KC.uy[ki] * 3.4 + 0.6, p.z - KC.tz[ki] * kb + KC.uz[ki] * 3.4); camLook.lerp(tmpV.set(p.x + KC.tx[ki] * 7, p.fly + KC.ty[ki] * 7 + 0.6, p.z + KC.tz[ki] * 7), 1 - Math.exp(-10 * dt)); camPos.lerp(want, 1 - Math.exp(-7 * dt)); }       /* ride camera: just behind and above the train */
+    else if (G.state === 'coaster') { var kq = G.coAt(G.co.s, coQ), kb = portrait ? 8 : 6, kux = coTilt ? kq.ux : 0, kuy = coTilt ? kq.uy : 1, kuz = coTilt ? kq.uz : 0; want.set(kq.x - kq.tx * kb + kux * 3, kq.y + 0.9 - kq.ty * kb + kuy * 3 + coBump, kq.z - kq.tz * kb + kuz * 3); camLook.set(kq.x + kq.tx * 7, kq.y + 0.9 + kq.ty * 7, kq.z + kq.tz * 7); camPos.lerp(want, 1 - Math.exp(-22 * dt)); if (coTilt) camera.up.lerp(tmpV.set(kq.ux, kq.uy, kq.uz), Math.min(1, dt * 10)).normalize(); else camera.up.set(0, 1, 0); }       /* ride camera: just behind and above the train */
     else if (camOn()) { camChase(dt); }
     else if (flyCam()) { var fa = p.fly || 0, fbk = (portrait ? 30 : 24) + fa * 0.12; want.set(p.x, fa + 13 + fa * 0.15, p.z + fbk); camLook.lerp(tmpV.set(p.x, fa - 2 - fa * 0.1, p.z - 6), 1 - Math.exp(-9 * dt)); }       /* flying: pull right back and look across the city, with what you fly in the middle */
     else { want.set(p.x, hgt * zoom + ((p.fly || 0) + (p.bh > 2 ? p.bh : 0)) * 0.8, p.z + backz * zoom + (p.fly ? 6 : 0)); camLook.lerp(tmpV.set(p.x, 0.6 + ((p.fly || 0) + (p.bh > 2 ? p.bh : 0)) * 0.5, p.z - 0.5), 1 - Math.exp(-9 * dt)); }
@@ -2411,6 +2424,7 @@ Game.prototype.updateMoon = function (dt) {
     if (kind !== 'clear') wKind = kind; wAmt += ((kind === 'clear' ? 0 : 1) - wAmt) * Math.min(1, dt * 0.4);
     night *= 1 - calmK * 0.55; wAmt *= 1 - calmK * Math.min(1, dt * 2);
     if (G.state === 'inside' || G.state === 'airport') { night = 0; noon = Math.min(noon, 0.2); }      // shops are always lit
+    nightK = night;
     if (G.moon) { hemi.intensity = 0.42; hemi.color.setHex(0xdfe6ff); sun.intensity = 0.6; sun.color.setHex(0xffffff); scene.fog.color.setHex(0x05050c); scene.fog.far = 420; sky.material.color.setHex(0x05050c); sunDisc.visible = sunHalo.visible = false; wx.visible = false; return; }
     hemi.intensity = 0.56 - 0.04 * night + 0.04 * noon + 0.03 * calmK; mixc(hemi.color, 0xffc9b0, 0x98a6f2, night); hemi.color.lerp(cB.setHex(0xe8f2ff), noon);
     sun.intensity = (0.76 - 0.4 * night + 0.04 * noon) * (1 - wAmt * 0.35); mixc(sun.color, 0xffa868, 0xfff4e0, noon); sun.color.lerp(cB.setHex(0xaebcff), night);       /* night is moonlit, not black */
@@ -2575,6 +2589,7 @@ Game.prototype.updateMoon = function (dt) {
     if (G.state === 'ufo' || G.state === 'chute') { if (heldR) G.fire(); return; }
     if (G.state === 'dragon') { if (bB) { drView = !drView; toast(drView ? 'OUTSIDE VIEW' : 'RIDER VIEW', 1.2); } if (trigR || (heldR && primeT <= 0)) { G.fire(); primeT = 0.2; } primeT -= dt; if (aB) G.toggleCar(); G.input.alt = Rg && Rg.axes.length > 3 ? -Rg.axes[3] : 0; return; }
     if (G.state === 'pilot') { if (trigR) G.fire(); if (aB) G.toggleCar(); G.input.alt = Rg && Rg.axes.length > 3 ? -Rg.axes[3] : 0; return; } G.input.alt = 0;
+    if (G.state === 'coaster') { if (aB) G.toggleCar(); if (bB) coTiltToggle(); return; }
     if (G.state === 'airport' && (trigR || trigL)) G.fire();       /* no weapon in the terminal, but the trigger still does something */
     if (G.state !== 'play') return;
     if (G.calm && (gripR || gripL)) { for (var rh = 0; rh < 2; rh++) { if (!(rh === vrRi ? gripR : gripL)) continue; hands[rh].getWorldPosition(tmpV); for (var rq = 0; rq < R.rack.length; rq++) if (tmpV.distanceTo(R.rack[rq].position) < 0.45) { var was2 = G.build; G.build = rq; if (was2 < 0) G.ev('bstart'); else G.ev('bcol', { c: rq }); buzz(rh === vrRi ? padR : padL, 0.6, 50); } } }
@@ -2596,7 +2611,8 @@ Game.prototype.updateMoon = function (dt) {
       if (down && !hackDown) { G.prime(); G.prime(); buzz(padL, 0.9, 70); buzz(padR, 0.9, 70); } hackDown = down; hackCap.position.y = down ? 0.925 : 0.965;
     } hackOn = hackBtn.visible;
     var c = Math.cos(vrYaw), sn = Math.sin(vrYaw), cx = camera.position.x, cz = camera.position.z;
-    rig.rotation.y = vrYaw; rig.position.x = tx - (cx * c + cz * sn); rig.position.z = tz - (-cx * sn + cz * c); rig.position.y += (ty - rig.position.y) * Math.min(1, dt * 8);
+    rig.rotation.set(0, vrYaw, 0); rig.position.x = tx - (cx * c + cz * sn); rig.position.z = tz - (-cx * sn + cz * c); rig.position.y += (ty - rig.position.y) * Math.min(1, dt * 8);
+    if (G.state === 'coaster') { var vq = G.coAt(G.co.s, coQ); if (coTilt) { coZ.set(-vq.tx, -vq.ty, -vq.tz).normalize(); coX.set(vq.ty * vq.uz - vq.tz * vq.uy, vq.tz * vq.ux - vq.tx * vq.uz, vq.tx * vq.uy - vq.ty * vq.ux).normalize(); coY.crossVectors(coZ, coX); coM.makeBasis(coX, coY, coZ); rig.quaternion.setFromRotationMatrix(coM); var hy = 1.05 + coBump - camera.position.y; rig.position.set(vq.x + coY.x * hy - coX.x * cx - coZ.x * cz, vq.y + coY.y * hy - coX.y * cx - coZ.y * cz, vq.z + coY.z * hy - coX.z * cx - coZ.z * cz); } else rig.position.y = ty + coBump; }       /* full tilt: your seat follows the track through every bank and loop */
     // comfort vignette closes in while you are moving
     var sp = Math.hypot(p.x - lastPX, p.z - lastPZ) / Math.max(dt, 0.001); lastPX = p.x; lastPZ = p.z; vrSpeed += (Math.min(1, sp / 6) - vrSpeed) * Math.min(1, dt * 6);
     if (tpFade > 0) tpFade -= dt; vig3.material.opacity = Math.max(tpFade > 0 ? 1 : 0, vignOn ? Math.min(0.95, vrSpeed * 1.1) : 0);
